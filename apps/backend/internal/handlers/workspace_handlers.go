@@ -136,7 +136,7 @@ func SaveWorkspace(w http.ResponseWriter, r *http.Request) error {
 		}
 
 		snapshotWorkspaceVersion(updated.ID, tenantID, updated.Data)
-		recordAuditLog(ownerID, "update", "workspace", strconv.FormatUint(uint64(updated.ID), 10), map[string]interface{}{
+		recordAuditLog(tenantID, ownerID, "update", "workspace", strconv.FormatUint(uint64(updated.ID), 10), map[string]interface{}{
 			"name":        updated.Name,
 			"description": updated.Description,
 		})
@@ -150,7 +150,7 @@ func SaveWorkspace(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	snapshotWorkspaceVersion(workspace.ID, tenantID, workspace.Data)
-	recordAuditLog(ownerID, "create", "workspace", strconv.FormatUint(uint64(workspace.ID), 10), map[string]interface{}{
+	recordAuditLog(tenantID, ownerID, "create", "workspace", strconv.FormatUint(uint64(workspace.ID), 10), map[string]interface{}{
 		"name":        workspace.Name,
 		"description": workspace.Description,
 	})
@@ -208,7 +208,7 @@ func DeleteWorkspace(w http.ResponseWriter, r *http.Request) error {
 		return middleware.HTTPError{Code: http.StatusInternalServerError, Message: "Erro ao deletar workspace"}
 	}
 
-	recordAuditLog(ownerID, "delete", "workspace", strconv.FormatUint(uint64(id), 10), nil)
+	recordAuditLog(tenantID, ownerID, "delete", "workspace", strconv.FormatUint(uint64(id), 10), nil)
 
 	w.WriteHeader(http.StatusNoContent)
 	return nil

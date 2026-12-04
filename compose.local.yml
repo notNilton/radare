@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-radare}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
-      - postgres_data_local:/var/lib/postgresql/data:Z
+      - postgres_data_local:/var/lib/postgresql:Z
     ports:
       - "127.0.0.1:5432:5432"
     restart: unless-stopped
@@ -32,7 +32,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-radare}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
-      - logdb_data_local:/var/lib/postgresql/data:Z
+      - logdb_data_local:/var/lib/postgresql:Z
     ports:
       - "127.0.0.1:5433:5432"
     restart: unless-stopped
@@ -69,7 +69,11 @@ services:
       dockerfile: Dockerfile
     container_name: radare-seed-local
     userns_mode: keep-id
-    restart: "no"
+    # on-failure retry: podman-compose does not reliably block on
+    # `depends_on: condition: service_completed_successfully` for one-shot
+    # containers, so seed can start racing migrate before it has committed.
+    # A few retries absorb that race instead of requiring a manual rerun.
+    restart: "on-failure:5"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -104,7 +108,9 @@ services:
       dockerfile: Dockerfile
     container_name: radare-seed-log-local
     userns_mode: keep-id
-    restart: "no"
+    # See the `seed` service comment: retry-on-failure absorbs the same
+    # podman-compose depends_on race for the LogDB migrate-log → seed-log step.
+    restart: "on-failure:5"
     depends_on:
       migrate-log:
         condition: service_completed_successfully

@@ -391,11 +391,25 @@ export function HistoryTable() {
                       {item.consistency_status}
                     </span>
                   </td>
-                  <td style={{ ...tdStyle, fontSize: 10, color: 'var(--tx-2)', fontFamily: 'monospace' }}>
-                    {JSON.stringify(item.Measurements ?? [])}
+                  <td
+                    style={{ ...tdStyle, fontSize: 10, color: 'var(--tx-2)', fontFamily: 'monospace' }}
+                    title={JSON.stringify(item.measurements ?? item.Measurements ?? [])}
+                  >
+                    {(() => {
+                      const vals = item.measurements ?? item.Measurements ?? [];
+                      if (!vals.length) return '[]';
+                      return `[${vals.map((v) => (Number.isInteger(v) ? v : Number(v.toFixed(2)))).join(', ')}]`;
+                    })()}
                   </td>
-                  <td style={{ ...tdStyle, fontSize: 10, color: 'var(--tx-2)', fontFamily: 'monospace' }}>
-                    {JSON.stringify(item.ReconciledValues ?? [])}
+                  <td
+                    style={{ ...tdStyle, fontSize: 10, color: 'var(--tx-2)', fontFamily: 'monospace' }}
+                    title={JSON.stringify(item.reconciled_values ?? item.ReconciledValues ?? [])}
+                  >
+                    {(() => {
+                      const vals = item.reconciled_values ?? item.ReconciledValues ?? [];
+                      if (!vals.length) return '[]';
+                      return `[${vals.map((v) => (Number.isInteger(v) ? v : Number(v.toFixed(2)))).join(', ')}]`;
+                    })()}
                   </td>
                   <td style={{ ...tdStyle, padding: '8px 12px' }}>
                     <RowExportButtons

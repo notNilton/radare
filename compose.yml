@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-radare}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
-      - postgres_data:/var/lib/postgresql/data:Z
+      - postgres_data:/var/lib/postgresql:Z
     networks:
       - app-network
     restart: unless-stopped
@@ -32,7 +32,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-radare}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
-      - logdb_data:/var/lib/postgresql/data:Z
+      - logdb_data:/var/lib/postgresql:Z
     networks:
       - app-network
     restart: unless-stopped
@@ -99,7 +99,6 @@ services:
       context: ./apps/webapp
       dockerfile: Dockerfile
     container_name: radare-webapp
-    userns_mode: keep-id
     restart: unless-stopped
     ports:
       - "127.0.0.1:5173:80"

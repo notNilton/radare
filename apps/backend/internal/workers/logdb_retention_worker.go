@@ -52,7 +52,15 @@ func StartLogDBRetentionWorker(ctx context.Context, db *gorm.DB) {
 func applyLogRetention(db *gorm.DB, retentionDays int) {
 	slog.Info("LogDB retention: running", "retention_days", retentionDays)
 
-	result := db.Exec("SELECT apply_log_retention(?)", retentionDays)
+	// apply_log_retention() takes no argument — per-table retention lives in
+	// log_retention_config (seeded to 180 days by migration 002). Push the
+	// LOG_RETENTION_DAYS override into that config before calling it, since
+	// the SQL function itself has no parameter to receive retentionDays.
+	if err := db.Exec("UPDATE log_retention_config SET retention_days = ?", retentionDays).Error; err != nil {
+		slog.Warn("LogDB retention: failed to apply retention_days override", "error", err)
+	}
+
+	result := db.Exec("SELECT apply_log_retention()")
 	if result.Error != nil {
 		slog.Warn("LogDB retention: SQL function failed (may not exist yet)", "error", result.Error)
 		return

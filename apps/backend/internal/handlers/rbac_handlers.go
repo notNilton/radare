@@ -81,7 +81,8 @@ func UpdateUserRole(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	callerID, _ := authenticatedUserID(r)
-	recordAuditLog(callerID, "update_role", "user", strconv.FormatUint(uint64(targetID), 10), map[string]interface{}{
+	tenantID, _ := middleware.TenantIDFromContext(r.Context())
+	recordAuditLog(tenantID, callerID, "update_role", "user", strconv.FormatUint(uint64(targetID), 10), map[string]interface{}{
 		"new_role": string(req.Role),
 	})
 

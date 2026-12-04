@@ -65,7 +65,7 @@ func CreateAPIKey(w http.ResponseWriter, r *http.Request) error {
 		return middleware.HTTPError{Code: http.StatusInternalServerError, Message: "Erro ao criar chave"}
 	}
 
-	recordAuditLog(userID, "create", "api_key", strconv.FormatUint(uint64(key.ID), 10), map[string]interface{}{
+	recordAuditLog(tenantID, userID, "create", "api_key", strconv.FormatUint(uint64(key.ID), 10), map[string]interface{}{
 		"name":   key.Name,
 		"prefix": key.Prefix,
 	})
@@ -130,7 +130,7 @@ func RevokeAPIKey(w http.ResponseWriter, r *http.Request) error {
 		return middleware.HTTPError{Code: http.StatusInternalServerError, Message: "Erro ao revogar chave"}
 	}
 
-	recordAuditLog(userID, "revoke", "api_key", strconv.FormatUint(uint64(keyID), 10), nil)
+	recordAuditLog(tenantID, userID, "revoke", "api_key", strconv.FormatUint(uint64(keyID), 10), nil)
 
 	w.WriteHeader(http.StatusNoContent)
 	return nil

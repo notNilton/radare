@@ -50,7 +50,7 @@ func CreateTag(w http.ResponseWriter, r *http.Request) error {
 		return middleware.HTTPError{Code: http.StatusInternalServerError, Message: "Erro ao criar tag"}
 	}
 
-	recordAuditLog(userID, "create", "tag", strconv.FormatUint(uint64(tag.ID), 10), map[string]interface{}{
+	recordAuditLog(tenantID, userID, "create", "tag", strconv.FormatUint(uint64(tag.ID), 10), map[string]interface{}{
 		"name": tag.Name,
 		"unit": tag.Unit,
 	})
@@ -80,7 +80,7 @@ func DeleteTag(w http.ResponseWriter, r *http.Request) error {
 		return middleware.HTTPError{Code: http.StatusInternalServerError, Message: "Erro ao deletar tag"}
 	}
 
-	recordAuditLog(userID, "delete", "tag", id, nil)
+	recordAuditLog(tenantID, userID, "delete", "tag", id, nil)
 
 	w.WriteHeader(http.StatusNoContent)
 	return nil

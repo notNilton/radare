@@ -49,8 +49,20 @@ export interface HistoryItem {
   ID: number | string;
   CreatedAt?: string;
   consistency_status: string;
+  measurements?: number[];
+  reconciled_values?: number[];
   Measurements?: number[];
   ReconciledValues?: number[];
+  tolerances?: number[];
+  constraints?: number[][];
+  corrections?: number[];
+  chi_square?: number;
+  critical_value?: number;
+  statistical_validity?: boolean;
+  confidence_score?: number;
+  outlier_index?: number;
+  outlier_tag?: string;
+  outlier_contribution?: number;
 }
 
 export interface HistoryFilters {

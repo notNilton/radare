@@ -38,7 +38,7 @@ func LogReconciliationSnapshot(db *gorm.DB, userID *uint, workspaceID *uint, sta
 	}
 
 	if err := db.Exec(
-		`INSERT INTO reconciliation_runs (user_id, workspace_id, status, chi_square, confidence_score, payload)
+		`INSERT INTO log_reconciliation_runs (user_id, workspace_id, status, chi_square, confidence_score, payload)
 		 VALUES (?, ?, ?, ?, ?, ?::jsonb)`,
 		userID, workspaceID, status, chiSquare, confidenceScore, string(raw),
 	).Error; err != nil {

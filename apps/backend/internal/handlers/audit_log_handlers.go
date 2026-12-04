@@ -64,7 +64,7 @@ func ListAuditLogs(w http.ResponseWriter, r *http.Request) error {
 	filter.Page = page
 	filter.PageSize = pageSize
 
-	auditLogRepository := repositories.NewAuditLogRepository(database.LogDB)
+	auditLogRepository := repositories.NewAuditLogRepository(database.CoreDB)
 
 	// Fall back to the simple legacy path when no advanced params are supplied.
 	if filter.Action == "" && filter.ResourceType == "" && filter.From == nil && filter.To == nil {
@@ -111,13 +111,14 @@ func parseAuditDate(value string) (time.Time, error) {
 	return time.Time{}, &time.ParseError{}
 }
 
-func recordAuditLog(userID uint, action string, resourceType string, resourceID string, details map[string]interface{}) {
+func recordAuditLog(tenantID uint, userID uint, action string, resourceType string, resourceID string, details map[string]interface{}) {
 	if details == nil {
 		details = map[string]interface{}{}
 	}
 
-	auditLogRepository := repositories.NewAuditLogRepository(database.LogDB)
+	auditLogRepository := repositories.NewAuditLogRepository(database.CoreDB)
 	if err := auditLogRepository.Create(&models.AuditLog{
+		TenantID:     tenantID,
 		UserID:       userID,
 		Action:       action,
 		ResourceType: resourceType,
