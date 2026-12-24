@@ -136,3 +136,21 @@ jobs:
           git commit -m "chore(release): frontend $NEW_VERSION [skip ci]"
           git pull --rebase origin main
           git push origin main
+
+  deploy:
+    needs: [build-backend, build-frontend]
+    runs-on: runner
+    if: always() && !cancelled() && !contains(needs.*.result, 'failure')
+    steps:
+      - name: Deploy Radare Stack to Niflheim Server
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+
+          ssh -o StrictHostKeyChecking=no -i ~/.ssh/id_ed25519 "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" 'bash -s' << 'EOSSH'
+            set -e
+            cd /home/notNilton/infrastructure/apps/infra/radare
+            docker compose -f docker-compose.db.yml -f docker-compose.backend.yml -f docker-compose.webapp.yml pull radare-backend radare-webapp
+            docker compose -f docker-compose.db.yml -f docker-compose.backend.yml -f docker-compose.webapp.yml up -d radare-backend radare-webapp
+          EOSSH
