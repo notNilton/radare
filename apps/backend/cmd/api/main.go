@@ -180,6 +180,21 @@ func main() {
 	// Connectivity dashboard — public within auth.
 	http.Handle("/api/connectivity/status", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.GetConnectivityStatus)))))
 
+	// Enterprise Intelligence, Closings, Connectors & Bulk APIs.
+	http.Handle("/api/financial/impact", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.EvaluateFinancialImpact)))))
+	http.Handle("/api/drift/analyze", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.AnalyzeSensorDrift)))))
+	http.Handle("/api/efficiency/kpis", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.ComputeEfficiencyKPIs)))))
+	http.Handle("/api/copilot/diagnose", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.AskProcessCopilot)))))
+	http.Handle("/api/simulator/what-if", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.RunWhatIfSimulation))))))
+	http.Handle("/api/thermo/convert", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.ConvertStreamProperties)))))
+	http.Handle("/api/bulk/import-topology", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.ImportTopologyCSV))))))
+	http.Handle("/api/bulk/batch-reconcile", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.RunBatchReconciliationCSV))))))
+	http.Handle("/api/closings", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.Closings))))))
+	http.Handle("/api/closings/", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.ClosingByID))))))
+	http.Handle("/api/connectors/supported", opts(middleware.LoggingMiddleware(authMiddleware(middleware.ErrorHandler(handlers.ListSupportedConnectors)))))
+	http.Handle("/api/connectors/test", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.TestConnectorConnection))))))
+	http.Handle("/api/connectors/preview", opts(middleware.LoggingMiddleware(authMiddleware(operadorRole(middleware.ErrorHandler(handlers.PreviewConnectorReadings))))))
+
 	http.Handle("/healthz", middleware.LoggingMiddleware(middleware.ErrorHandler(handlers.HealthCheck)))
 
 	// Swagger UI

@@ -2,16 +2,15 @@ import { createRoute } from '@tanstack/react-router';
 import { appLayoutRoute } from './_layout';
 import { lazyRouteComponent } from '../../components/Route/LazyRoute';
 
-const WorkspacePageRoute = lazyRouteComponent(
-  () => import('./index/WorkspacePage').then((module) => ({
-    default: module.WorkspacePage,
+const OperationsHubRoute = lazyRouteComponent(
+  () => import('./dashboard/OperationsHub').then((module) => ({
+    default: module.OperationsHub,
   })),
-  'reconciliação',
-  'canvas',
+  'operação',
 );
 
 export const homeRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/',
-  component: WorkspacePageRoute,
+  component: OperationsHubRoute,
 });

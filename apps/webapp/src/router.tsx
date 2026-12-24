@@ -3,6 +3,7 @@ import { rootRoute } from './routes/__root';
 import { loginRoute } from './routes/auth/login';
 import { appLayoutRoute } from './routes/app/_layout';
 import { homeRoute } from './routes/app/index';
+import { plantRoute } from './routes/app/plant';
 import { dashboardRoute } from './routes/app/dashboard';
 import { historyRoute } from './routes/app/history';
 import { tagsRoute } from './routes/app/tags';
@@ -12,6 +13,7 @@ import { connectivityRoute } from './routes/app/connectivity';
 
 const appRouteTree = appLayoutRoute.addChildren([
   homeRoute,
+  plantRoute,
   dashboardRoute,
   historyRoute,
   tagsRoute,

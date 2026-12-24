@@ -1,6 +1,6 @@
 import { PropsWithChildren, useState } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
-import { Activity, CircleHelp, Gauge, History, LogOut, Menu, Moon, Shield, Sun, Tags, UserCog, Workflow, X } from 'lucide-react';
+import { Activity, CircleHelp, Factory, Gauge, History, LayoutDashboard, LogOut, Menu, Moon, Shield, Sun, Tags, UserCog, X } from 'lucide-react';
 import { useAuthStore } from '../../store/AuthStore';
 import { useThemeStore } from '../../store/ThemeStore';
 import { getRoleFromToken } from '../../lib/jwt';
@@ -9,10 +9,11 @@ import { Notifications } from '../../components/Common/Notifications';
 import { useNotifications } from '../../hooks/useNotifications';
 
 const navigation = [
-  { to: '/', label: 'Workspace', icon: Workflow },
-  { to: '/dashboard', label: 'Dashboard', icon: Gauge },
-  { to: '/history', label: 'Historico', icon: History },
-  { to: '/tags', label: 'Tags', icon: Tags },
+  { to: '/', label: 'Visão Geral', icon: LayoutDashboard },
+  { to: '/plant', label: 'Planta (P&ID)', icon: Factory },
+  { to: '/history', label: 'Fechamentos', icon: History },
+  { to: '/dashboard', label: 'Métricas', icon: Gauge },
+  { to: '/tags', label: 'Tags & Ativos', icon: Tags },
   { to: '/profile', label: 'Perfil', icon: UserCog },
 ] as const;
 
