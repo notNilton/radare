@@ -1,5 +1,5 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Eye, EyeOff } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Eye, EyeOff, Maximize2, Plus, RotateCcw, Upload } from 'lucide-react';
 import {
   addEdge,
   Background,
@@ -33,8 +33,8 @@ import { WorkspaceSidebar } from './components/WorkspaceSidebar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { WorkspaceLoadModal, WorkspaceSaveModal, WorkspaceVersionDiffModal } from './components/WorkspaceModals';
 import { formatEdgeLabel, generateEdgeName, getCorrectionHeatmapStyle, makeNode, nextNodeId, syncNodeSeq } from './flowUtils';
-import { canvasPresets, initialEdges, initialNodes } from './presets';
-import type { CanvasPreset, EdgeModalState, FlowEdgeData, FlowNodeData, PendingConn, WorkspaceDraft } from './types';
+import { initialEdges, initialNodes } from './presets';
+import type { EdgeModalState, FlowEdgeData, FlowNodeData, PendingConn, WorkspaceDraft } from './types';
 import { createWorkspaceFlowData, restoreWorkspaceFlowData } from './workspaceFlow';
 
 export { FlowNode };
@@ -60,31 +60,41 @@ function cloneCanvas(nodes: Node<FlowNodeData>[], edges: Edge<FlowEdgeData>[]): 
 }
 
 function CanvasToolsPanel({
+  hasReconcileResult,
+  onAddNode,
+  onClearReconciliation,
+  onCopyMatrixCSV,
+  onExportJSON,
   onFileUpload,
-  onLoadPreset,
+  onFitView,
   onToggleSidebar,
   onToggleSummary,
+  onValidateTopology,
   open,
   pendingConnection,
-  presets,
   setOpen,
   sidebarVisible,
   summaryVisible,
 }: {
+  hasReconcileResult: boolean;
+  onAddNode: (kind: 'process' | 'boundary') => void;
+  onClearReconciliation: () => void;
+  onCopyMatrixCSV: () => void;
+  onExportJSON: () => void;
   onFileUpload: (event: ChangeEvent<HTMLInputElement>) => void;
-  onLoadPreset: (preset: CanvasPreset) => void;
+  onFitView: () => void;
   onToggleSidebar: () => void;
   onToggleSummary: () => void;
+  onValidateTopology: () => void;
   open: boolean;
   pendingConnection: boolean;
-  presets: CanvasPreset[];
   setOpen: (open: boolean) => void;
   sidebarVisible: boolean;
   summaryVisible: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '6px 8px', border: '1px solid var(--border-md)', borderRadius: 4, background: 'var(--surface)', color: 'var(--tx-2)', cursor: 'pointer', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' };
-  const label: React.CSSProperties = { fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--tx-3)', margin: '0 0 6px' };
+  const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-start', gap: 6, padding: '6px 9px', border: '1px solid var(--border-md)', borderRadius: 4, background: 'var(--surface)', color: 'var(--tx-2)', cursor: 'pointer', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' };
+  const label: React.CSSProperties = { fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--tx-3)', margin: '8px 0 6px' };
 
   return (
     <div
@@ -94,7 +104,7 @@ function CanvasToolsPanel({
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
-      style={{ position: 'absolute', left: 14, top: 14, zIndex: 10, maxWidth: 330 }}
+      style={{ position: 'absolute', left: 14, top: 14, zIndex: 10, maxWidth: 340 }}
     >
       <button
         type="button"
@@ -105,9 +115,32 @@ function CanvasToolsPanel({
       </button>
 
       {open && (
-        <div style={{ marginTop: 8, width: 330, border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', boxShadow: '0 16px 38px rgba(0,0,0,0.18)', padding: 10 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+        <div style={{ marginTop: 8, width: 340, border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', boxShadow: '0 16px 38px rgba(0,0,0,0.18)', padding: 12 }}>
+          <p style={{ ...label, marginTop: 0 }}>Topologia & Modelagem</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+            <button type="button" style={btn} onClick={() => onAddNode('process')}><Plus size={12} />Unidade Processo</button>
+            <button type="button" style={btn} onClick={() => onAddNode('boundary')}><Plus size={12} />Fronteira / Fonte</button>
+            <button type="button" style={btn} onClick={onValidateTopology}><CheckCircle2 size={12} />Validar Topologia</button>
+            <button type="button" style={btn} onClick={onFitView}><Maximize2 size={12} />Centralizar Planta</button>
+          </div>
+
+          <p style={label}>Dados & Análise</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+            <button type="button" style={btn} onClick={onCopyMatrixCSV}><Copy size={12} />Matriz (CSV)</button>
+            <button type="button" style={btn} onClick={onExportJSON}><Upload size={12} />Exportar JSON</button>
             <button type="button" style={btn} onClick={() => fileRef.current?.click()}><Download size={12} />Importar JSON</button>
+            <button
+              type="button"
+              style={{ ...btn, opacity: hasReconcileResult ? 1 : 0.45, cursor: hasReconcileResult ? 'pointer' : 'not-allowed' }}
+              disabled={!hasReconcileResult}
+              onClick={onClearReconciliation}
+            >
+              <RotateCcw size={12} />Limpar Cálculo
+            </button>
+          </div>
+
+          <p style={label}>Visualização</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
             <button type="button" style={btn} onClick={onToggleSidebar}>
               {sidebarVisible ? <EyeOff size={12} /> : <Eye size={12} />}
               {sidebarVisible ? 'Ocultar painel' : 'Exibir painel'}
@@ -116,15 +149,6 @@ function CanvasToolsPanel({
               {summaryVisible ? <EyeOff size={12} /> : <Eye size={12} />}
               {summaryVisible ? 'Ocultar resumo' : 'Exibir resumo'}
             </button>
-          </div>
-
-          <p style={label}>Modelos Industriais</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
-            {presets.map((preset) => (
-              <button key={preset.id} type="button" style={btn} onClick={() => onLoadPreset(preset)}>
-                {preset.name}
-              </button>
-            ))}
           </div>
 
           {pendingConnection && (
@@ -512,29 +536,73 @@ export function WorkspaceCanvas() {
     }
   }
 
-  function loadCanvasPreset(preset: CanvasPreset) {
-    const nextNodes = preset.nodes.map((node) => ({
-      ...node,
-      data: { ...node.data },
-      position: { ...node.position },
-    }));
-    const nextEdges = preset.edges.map((edge) => ({
-      ...edge,
-      data: edge.data ? { ...edge.data } : edge.data,
-    }));
-
+  function addToolbarNode(kind: 'process' | 'boundary') {
     recordCanvasSnapshot();
-    setNodes(nextNodes);
-    setEdges(nextEdges);
-    syncNodeSeq(nextNodes);
-    setActiveWorkspace(null);
-    setWorkspaceDraft({ description: '', name: '' });
+    const id = nextNodeId();
+    const offset = (nodes.length % 5) * 28;
+    const label = kind === 'process' ? `Unidade ${id.replace('node-', 'U-')}` : `Fronteira ${id.replace('node-', 'F-')}`;
+    setNodes((prev) => [...prev, makeNode(id, 240 + offset, 160 + offset, label)]);
+    setStatus(`Nó "${label}" adicionado ao canvas.`);
+  }
+
+  function validateTopology() {
+    const isolated = nodes.filter((n) => !edges.some((e) => e.source === n.id || e.target === n.id));
+    if (isolated.length > 0) {
+      setStatus(`Atenção: ${isolated.length} nó(s) desconectado(s): ${isolated.map((n) => n.data?.label ?? n.id).join(', ')}.`);
+      return;
+    }
+    const eqs = adjacencyMatrix.length;
+    const vars = edges.length;
+    const redundancy = vars - eqs;
+    if (eqs === 0 || vars === 0) {
+      setStatus('Topologia insuficiente: conecte ao menos uma unidade de processo com entradas e saídas.');
+      return;
+    }
+    if (redundancy <= 0) {
+      setStatus(`Topologia sem redundância (${eqs} equações, ${vars} correntes). Adicione medições extras para reconciliar.`);
+      return;
+    }
+    setStatus(`Topologia válida: ${eqs} equações, ${vars} correntes (redundância = ${redundancy}).`);
+  }
+
+  function clearReconciliationResults() {
     setReconcileResult(null);
-    setSelectedEdgeId(null);
-    setStatus(`${preset.name} carregado.`);
-    window.requestAnimationFrame(() => {
-      rfInstance.current?.fitView({ padding: 0.16 });
-    });
+    setEdges((prev) =>
+      prev.map((edge) => {
+        const nextData: FlowEdgeData = {
+          name: edge.data?.name ?? edge.id,
+          value: edge.data?.value ?? 0,
+          tolerance: edge.data?.tolerance ?? 0.01,
+        };
+        return {
+          ...edge,
+          data: nextData,
+          style: undefined,
+          label: formatEdgeLabel(nextData),
+        };
+      }),
+    );
+    setStatus('Resultados de reconciliação limpos.');
+  }
+
+  async function copyMatrixCSV() {
+    const header = edges.map((e) => e.data?.name ?? e.id).join(',');
+    const rows = adjacencyMatrix.map((row) => row.join(','));
+    const csv = [header, ...rows].join('\n');
+    await navigator.clipboard.writeText(csv);
+    setStatus('Matriz de incidência copiada em CSV.');
+  }
+
+  function exportTopologyJSON() {
+    const payload = createWorkspaceFlowData({ nodes, edges });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(activeWorkspace?.name || 'radare-planta').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatus('Topologia exportada em JSON.');
   }
 
   async function deleteWorkspace(workspace: Workspace) {
@@ -704,13 +772,18 @@ export function WorkspaceCanvas() {
 
         <div ref={wrapperRef} className="relative flex-1 overflow-hidden">
           <CanvasToolsPanel
+            hasReconcileResult={Boolean(reconcileResult)}
+            onAddNode={addToolbarNode}
+            onClearReconciliation={clearReconciliationResults}
+            onCopyMatrixCSV={() => void copyMatrixCSV()}
+            onExportJSON={exportTopologyJSON}
             onFileUpload={handleFileUpload}
-            onLoadPreset={loadCanvasPreset}
+            onFitView={() => rfInstance.current?.fitView({ padding: 0.16 })}
             onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
             onToggleSummary={() => setSummaryVisible((visible) => !visible)}
+            onValidateTopology={validateTopology}
             open={toolsOpen}
             pendingConnection={Boolean(pendingConn)}
-            presets={canvasPresets}
             setOpen={setToolsOpen}
             sidebarVisible={sidebarVisible}
             summaryVisible={summaryVisible}
