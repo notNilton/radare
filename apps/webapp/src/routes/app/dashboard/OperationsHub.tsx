@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Bot, Factory, FileDown, Sliders } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
@@ -18,6 +19,18 @@ const PLANT_AREAS: HierarchyAreaItem[] = [
   { id: 'util', name: 'Caldeira & Utilidades', code: 'UTIL' },
 ];
 
+const AREA_TAGS: Record<string, Set<string>> = {
+  ferm: new Set(['FT-101', 'FT-102', 'FT-201', 'FT-202', 'FT-203', 'FT-204', 'FT-205']),
+  dest: new Set(['FT-301', 'FT-302', 'FT-303', 'FT-304', 'FT-305', 'FT-402', 'FT-403']),
+  util: new Set(['FT-401', 'FT-402', 'FT-403', 'FT-102']),
+};
+
+const DRIFT_SERIES: Record<string, { tolerance: number; history: number[] }> = {
+  'FT-301': { tolerance: 0.5, history: [0.2, 0.8, 1.4, 2.1, 2.9, 3.6, 4.2] },
+  'FT-101': { tolerance: 0.5, history: [0.05, 0.08, 0.12, 0.16, 0.21, 0.27, 0.32] },
+  'FT-401': { tolerance: 0.25, history: [0.02, 0.01, 0.03, 0.02, 0.01, 0.02, 0.02] },
+};
+
 const DEFAULT_PRICES: Record<string, { price: number; role: 'feed' | 'product' | 'intermediate'; isSteam?: boolean }> = {
   'FT-101': { price: 185, role: 'feed' },
   'FT-304': { price: 3250, role: 'product' },
@@ -30,10 +43,6 @@ export function OperationsHub() {
   const [activeAreaId, setActiveAreaId] = useState<string | null>(null);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [simOpen, setSimOpen] = useState(false);
-  const [financial, setFinancial] = useState<FinancialImpactSummary | null>(null);
-  const [efficiency, setEfficiency] = useState<EfficiencyKPIs | null>(null);
-  const [driftForecasts, setDriftForecasts] = useState<DriftForecast[]>([]);
-  const [loadingFinancial, setLoadingFinancial] = useState(false);
   const [calibratedMsg, setCalibratedMsg] = useState<string | null>(null);
 
   const { data: workspaces = [] } = useWorkspaces();
@@ -73,93 +82,92 @@ export function OperationsHub() {
     };
   }, [plantWorkspace]);
 
-  useEffect(() => {
-    if (streamNames.length === 0) return;
+  const scopedIndices = useMemo(() => {
+    const areaSet = activeAreaId ? AREA_TAGS[activeAreaId] : null;
+    if (!areaSet) return streamNames.map((_, idx) => idx);
+    const filtered = streamNames
+      .map((tag, idx) => (areaSet.has(tag) ? idx : -1))
+      .filter((idx) => idx >= 0);
+    return filtered.length > 0 ? filtered : streamNames.map((_, idx) => idx);
+  }, [activeAreaId, streamNames]);
 
-    let cancelled = false;
-    setLoadingFinancial(true);
+  const {
+    data: hubData,
+    isFetching: loadingHub,
+    error: hubError,
+  } = useQuery({
+    queryKey: ['operations-hub', activeAreaId ?? 'global', streamNames, measured, reconciled],
+    enabled: streamNames.length > 0,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const scopedNames = scopedIndices.map((idx) => streamNames[idx]);
+      const scopedMeasured = scopedIndices.map((idx) => measured[idx]);
+      const scopedReconciled = scopedIndices.map((idx) => reconciled[idx]);
 
-    const streamCosts = streamNames.map((tag) => {
-      const cfg = DEFAULT_PRICES[tag] ?? { price: 80, role: 'intermediate' as const };
-      return {
-        tag,
-        unit_price: cfg.price,
-        is_product: cfg.role === 'product',
-        is_feed: cfg.role === 'feed',
-        is_utility: Boolean(cfg.isSteam),
-      };
-    });
-
-    const outlierIdx = streamNames.indexOf('FT-301');
-
-    void apiClient.post<{
-      unexplained_loss_per_hour: number;
-      unexplained_loss_per_month: number;
-      outlier_risk_per_month: number;
-      total_product_value_per_hour: number;
-      top_risk_tag: string;
-    }>('/financial/impact', {
-      streams: streamCosts,
-      measured,
-      reconciled,
-      outlier_index: outlierIdx,
-      hours_per_month: 720,
-    }).then((res) => {
-      if (cancelled) return;
-      setFinancial({
-        unexplainedLossPerHour: res.unexplained_loss_per_hour,
-        unexplainedLossPerMonth: res.unexplained_loss_per_month,
-        outlierRiskPerMonth: res.outlier_risk_per_month,
-        totalProductValuePerHour: res.total_product_value_per_hour,
-        topRiskTag: res.top_risk_tag,
+      const streamCosts = scopedNames.map((tag) => {
+        const cfg = DEFAULT_PRICES[tag] ?? { price: 80, role: 'intermediate' as const };
+        return {
+          tag,
+          unitPrice: cfg.price,
+          isProduct: cfg.role === 'product',
+          isFeed: cfg.role === 'feed',
+          isUtility: Boolean(cfg.isSteam),
+        };
       });
-    }).catch(() => {}).finally(() => {
-      if (!cancelled) setLoadingFinancial(false);
-    });
 
-    const streamMap: Record<string, number> = {};
-    streamNames.forEach((tag, i) => {
-      streamMap[tag] = reconciled[i] ?? measured[i] ?? 0;
-    });
+      const outlierIdx = scopedNames.indexOf('FT-301');
 
-    void apiClient.post<EfficiencyKPIs>('/efficiency/kpis', {
-      streams: streamMap,
-      config: {
-        feed_tags: ['FT-101'],
-        product_tags: ['FT-304', 'FT-305'],
-        steam_tags: ['FT-401'],
-        water_tags: ['FT-102'],
-      },
-      shifts: [
-        { shift_name: 'Turno A (06-14h)', streams: streamMap },
-        { shift_name: 'Turno B (14-22h)', streams: { ...streamMap, 'FT-304': (streamMap['FT-304'] ?? 13) * 0.96, 'FT-401': (streamMap['FT-401'] ?? 25) * 1.05 } },
-        { shift_name: 'Turno C (22-06h)', streams: { ...streamMap, 'FT-304': (streamMap['FT-304'] ?? 13) * 1.02 } },
-      ],
-    }).then((res) => {
-      if (!cancelled) setEfficiency(res);
-    }).catch(() => {});
+      const streamMap: Record<string, number> = {};
+      streamNames.forEach((tag, i) => {
+        streamMap[tag] = reconciled[i] ?? measured[i] ?? 0;
+      });
 
-    const driftSeriesTags = ['FT-301', 'FT-101', 'FT-401'];
-    const driftHistory = [
-      [0.2, 0.05, 0.02],
-      [0.8, 0.08, 0.01],
-      [1.4, 0.12, 0.03],
-      [2.1, 0.16, 0.02],
-      [2.9, 0.21, 0.01],
-      [3.6, 0.27, 0.02],
-      [4.2, 0.32, 0.02],
-    ];
-    void apiClient.post<{ forecasts: DriftForecast[] }>('/drift/analyze', {
-      tags: driftSeriesTags,
-      history: driftHistory,
-      tolerances: [0.5, 0.5, 0.25],
-      interval_hours: 24,
-    }).then((res) => {
-      if (!cancelled) setDriftForecasts(res.forecasts ?? []);
-    }).catch(() => {});
+      const areaTags = activeAreaId ? AREA_TAGS[activeAreaId] : null;
+      const driftTags = Object.keys(DRIFT_SERIES).filter((t) => !areaTags || areaTags.has(t));
+      const selectedDriftTags = driftTags.length > 0 ? driftTags : Object.keys(DRIFT_SERIES);
 
-    return () => { cancelled = true; };
-  }, [streamNames, measured, reconciled]);
+      const [financial, efficiency, driftRes] = await Promise.all([
+        apiClient.post<FinancialImpactSummary>('/financial/impact', {
+          streams: streamCosts,
+          measured: scopedMeasured,
+          reconciled: scopedReconciled,
+          outlierIdx,
+          hoursPerMonth: 720,
+        }),
+        apiClient.post<EfficiencyKPIs>('/efficiency/kpis', {
+          streams: streamMap,
+          config: {
+            feed_tags: ['FT-101'],
+            product_tags: ['FT-304', 'FT-305'],
+            steam_tags: ['FT-401'],
+            water_tags: ['FT-102'],
+          },
+          shifts: [
+            { shift_name: 'Turno A (06-14h)', streams: streamMap },
+            { shift_name: 'Turno B (14-22h)', streams: { ...streamMap, 'FT-304': (streamMap['FT-304'] ?? 13) * 0.96, 'FT-401': (streamMap['FT-401'] ?? 25) * 1.05 } },
+            { shift_name: 'Turno C (22-06h)', streams: { ...streamMap, 'FT-304': (streamMap['FT-304'] ?? 13) * 1.02 } },
+          ],
+        }),
+        apiClient.post<{ forecasts: DriftForecast[] }>('/drift/analyze', {
+          tags: selectedDriftTags,
+          history: selectedDriftTags.map((t) => DRIFT_SERIES[t].history),
+          tolerances: selectedDriftTags.map((t) => DRIFT_SERIES[t].tolerance),
+          interval_hours: 24,
+        }),
+      ]);
+
+      return {
+        financial,
+        efficiency,
+        driftForecasts: driftRes.forecasts ?? [],
+      };
+    },
+  });
+
+  const financial = hubData?.financial ?? null;
+  const efficiency = hubData?.efficiency ?? null;
+  const driftForecasts = hubData?.driftForecasts ?? [];
 
   const simStreams: SimulationStreamItem[] = useMemo(
     () =>
@@ -254,6 +262,15 @@ export function OperationsHub() {
           </div>
         </header>
 
+        {hubError && (
+          <div
+            className="px-4 py-2 rounded text-xs font-medium"
+            style={{ background: 'var(--red-bg)', border: '1px solid var(--red-bd)', color: 'var(--red)' }}
+          >
+            Erro ao carregar indicadores operacionais: {hubError instanceof Error ? hubError.message : 'Falha na API'}
+          </div>
+        )}
+
         {calibratedMsg && (
           <div
             className="px-4 py-2 rounded text-xs font-medium"
@@ -263,10 +280,10 @@ export function OperationsHub() {
           </div>
         )}
 
-        <FinancialKPIBar report={financial} loading={loadingFinancial} />
+        <FinancialKPIBar report={financial} loading={loadingHub} />
 
         <div className="grid gap-5 lg:grid-cols-2">
-          <EfficiencyKPIPanel kpis={efficiency} />
+          <EfficiencyKPIPanel kpis={efficiency} loading={loadingHub} />
           <DriftAlertPanel
             forecasts={driftForecasts}
             onCalibrate={(tag) => setCalibratedMsg(`Ordem de calibração registrada para o instrumento ${tag}.`)}
