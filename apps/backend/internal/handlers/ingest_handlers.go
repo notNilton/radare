@@ -73,7 +73,7 @@ type ConnectorStatus struct {
 }
 
 // GetConnectivityStatus handles GET /api/connectivity/status.
-// Returns the health of Redis and each configured external connector.
+// Returns the health of each configured external industrial connector.
 func GetConnectivityStatus(w http.ResponseWriter, r *http.Request) error {
 	var connectors []string
 	if os.Getenv("MQTT_BROKER_URL") != "" {
@@ -82,14 +82,7 @@ func GetConnectivityStatus(w http.ResponseWriter, r *http.Request) error {
 	if os.Getenv("INFLUX_URL") != "" {
 		connectors = append(connectors, "influxdb")
 	}
-	statuses := make([]ConnectorStatus, 0, len(connectors)+1)
-
-	// Redis itself.
-	redisStatus := "offline"
-	if cache.IsAvailable() {
-		redisStatus = "online"
-	}
-	statuses = append(statuses, ConnectorStatus{Name: "redis", Status: redisStatus})
+	statuses := make([]ConnectorStatus, 0, len(connectors))
 
 	// Per-connector heartbeats stored in Redis (only for configured connectors).
 	for _, name := range connectors {

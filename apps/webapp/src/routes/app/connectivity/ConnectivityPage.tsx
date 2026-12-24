@@ -12,7 +12,6 @@ import {
 import { useTags } from '../../../hooks/useTags';
 
 const CONNECTOR_LABELS: Record<string, string> = {
-  redis: 'Redis Cache',
   mqtt: 'MQTT Broker',
   influxdb: 'InfluxDB',
 };
@@ -179,19 +178,21 @@ export function ConnectivityPage() {
         </button>
       </header>
 
-      {/* Connector Status Grid */}
-      <section>
-        <p style={{ ...lblStyle, marginBottom: 10 }}>Status dos Conectores</p>
-        {loadingStatus ? (
-          <p style={{ fontSize: 12, color: 'var(--tx-3)' }}>Carregando...</p>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
-            {(connectivity?.connectors ?? []).map((c) => (
-              <ConnectorCard key={c.name} {...c} />
-            ))}
-          </div>
-        )}
-      </section>
+      {/* Connector Status Grid (shown only when external connectors are configured) */}
+      {(loadingStatus || (connectivity?.connectors?.length ?? 0) > 0) && (
+        <section>
+          <p style={{ ...lblStyle, marginBottom: 10 }}>Status dos Conectores</p>
+          {loadingStatus ? (
+            <p style={{ fontSize: 12, color: 'var(--tx-3)' }}>Carregando...</p>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
+              {(connectivity?.connectors ?? []).map((c) => (
+                <ConnectorCard key={c.name} {...c} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Manual Ingest */}
       <section style={{ padding: 20, border: '1px solid var(--border)', borderRadius: 4, background: 'var(--surface)' }}>
