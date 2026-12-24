@@ -1,22 +1,22 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Copy, Download, Eye, EyeOff, LayoutGrid, Maximize2, Plus, RotateCcw, Upload } from 'lucide-react';
 import {
-  addEdge,
-  Background,
-  BackgroundVariant,
-  Connection,
-  Controls,
-  Edge,
-  MarkerType,
-  Node,
-  ReactFlow,
-  useEdgesState,
-  useNodesState,
-  type EdgeChange,
-  type NodeChange,
-  type ReactFlowInstance,
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  FileImage,
+  FolderOpen,
+  LayoutGrid,
+  Maximize2,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
+import { addEdge, MarkerType, type Connection, type Edge, type Node } from '@xyflow/react';
 import { getErrorMessage } from '../../../lib/api-client';
 import { queryClient } from '../../../lib/query-client';
 import { saveReconciliationEntry } from '../../../lib/reconciliation-storage';
@@ -26,17 +26,16 @@ import { useDeleteWorkspace, useSaveWorkspace, useWorkspaces } from '../../../ho
 import { GrossErrorPanel } from '../../../components/GrossErrorPanel';
 import type { ReconcileResult, Workspace } from '../../../types';
 import { EdgeModal } from './components/EdgeModal';
-import { FlowNode, nodeTypes } from './components/FlowNode';
-import { edgeTypes } from './components/ProcessEdge';
-import { GhostWire } from './components/GhostWire';
+import { FlowNode } from './components/FlowNode';
 import { NodeMenu, PaneMenu } from './components/ContextMenus';
 import { WorkspaceSidebar } from './components/WorkspaceSidebar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { WorkspaceLoadModal, WorkspaceSaveModal, WorkspaceVersionDiffModal } from './components/WorkspaceModals';
 import { formatEdgeLabel, generateEdgeName, getCorrectionHeatmapStyle, makeNode, nextNodeId, syncNodeSeq } from './flowUtils';
 import { computeOrganicLayout } from './layoutEngine';
+import { PIDCanvas, type PIDCanvasHandle } from './pid/PIDCanvas';
 import { initialEdges, initialNodes } from './presets';
-import type { EdgeModalState, FlowEdgeData, FlowNodeData, PendingConn, WorkspaceDraft } from './types';
+import type { EdgeModalState, FlowEdgeData, FlowNodeData, WorkspaceDraft } from './types';
 import { createWorkspaceFlowData, restoreWorkspaceFlowData } from './workspaceFlow';
 
 export { FlowNode };
@@ -62,33 +61,41 @@ function cloneCanvas(nodes: Node<FlowNodeData>[], edges: Edge<FlowEdgeData>[]): 
 }
 
 function CanvasToolsPanel({
+  editMode,
   hasReconcileResult,
   onAddNode,
   onAutoLayout,
   onClearReconciliation,
   onCopyMatrixCSV,
   onExportJSON,
+  onExportSVG,
   onFileUpload,
   onFitView,
+  onLoadLayouts,
+  onReconcile,
+  onToggleEditMode,
   onToggleSidebar,
   onToggleSummary,
   onValidateTopology,
-  pendingConnection,
   sidebarVisible,
   summaryVisible,
 }: {
+  editMode: boolean;
   hasReconcileResult: boolean;
   onAddNode: (kind: 'process' | 'boundary') => void;
   onAutoLayout: () => void;
   onClearReconciliation: () => void;
   onCopyMatrixCSV: () => void;
   onExportJSON: () => void;
+  onExportSVG: () => void;
   onFileUpload: (event: ChangeEvent<HTMLInputElement>) => void;
   onFitView: () => void;
+  onLoadLayouts: () => void;
+  onReconcile: () => void;
+  onToggleEditMode: () => void;
   onToggleSidebar: () => void;
   onToggleSummary: () => void;
   onValidateTopology: () => void;
-  pendingConnection: boolean;
   sidebarVisible: boolean;
   summaryVisible: boolean;
 }) {
@@ -108,6 +115,12 @@ function CanvasToolsPanel({
     whiteSpace: 'nowrap',
     flexShrink: 0,
   };
+  const btnPrimary: React.CSSProperties = {
+    ...btn,
+    border: '1px solid var(--accent-bd)',
+    background: 'var(--accent-bg)',
+    color: 'var(--accent)',
+  };
   const divider: React.CSSProperties = {
     width: 1,
     height: 18,
@@ -124,6 +137,73 @@ function CanvasToolsPanel({
     userSelect: 'none',
     flexShrink: 0,
   };
+
+  if (!editMode) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 5,
+          padding: '5px 10px',
+          borderBottom: '1px solid var(--border)',
+          background: 'var(--surface)',
+          overflowX: 'auto',
+          flexShrink: 0,
+        }}
+      >
+        <span style={groupLabel}>Operação</span>
+        <button type="button" style={btnPrimary} onClick={onReconcile} title="Executar reconciliação de dados">
+          <Play size={12} />Reconciliar
+        </button>
+        <button type="button" style={btn} onClick={onLoadLayouts} title="Carregar layout salvo">
+          <FolderOpen size={12} />Carregar
+        </button>
+        <button type="button" style={btn} onClick={onFitView} title="Centralizar planta">
+          <Maximize2 size={12} />Centralizar
+        </button>
+        <button type="button" style={btn} onClick={onExportSVG} title="Exportar P&ID em SVG">
+          <FileImage size={12} />Exportar SVG
+        </button>
+
+        <span style={divider} aria-hidden="true" />
+
+        <button
+          type="button"
+          style={{
+            ...btn,
+            background: sidebarVisible ? 'var(--accent-bg)' : 'var(--bg)',
+            color: sidebarVisible ? 'var(--accent)' : 'var(--tx-2)',
+          }}
+          onClick={onToggleSidebar}
+          title={sidebarVisible ? 'Ocultar painel lateral' : 'Exibir painel lateral'}
+        >
+          {sidebarVisible ? <EyeOff size={12} /> : <Eye size={12} />}Painel
+        </button>
+        <button
+          type="button"
+          style={{
+            ...btn,
+            background: summaryVisible ? 'var(--accent-bg)' : 'var(--bg)',
+            color: summaryVisible ? 'var(--accent)' : 'var(--tx-2)',
+          }}
+          onClick={onToggleSummary}
+          title={summaryVisible ? 'Ocultar resumo' : 'Exibir resumo'}
+        >
+          {summaryVisible ? <EyeOff size={12} /> : <Eye size={12} />}Resumo
+        </button>
+
+        <button
+          type="button"
+          style={{ ...btn, marginLeft: 'auto' }}
+          onClick={onToggleEditMode}
+          title="Alternar para modo de edição de topologia"
+        >
+          <Pencil size={12} />Editar Topologia
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -175,7 +255,10 @@ function CanvasToolsPanel({
         <Download size={12} />Importar
       </button>
       <button type="button" style={btn} onClick={onExportJSON} title="Exportar JSON">
-        <Upload size={12} />Exportar
+        <Upload size={12} />Exportar JSON
+      </button>
+      <button type="button" style={btn} onClick={onExportSVG} title="Exportar P&ID em SVG">
+        <FileImage size={12} />Exportar SVG
       </button>
       <button type="button" style={btn} onClick={onCopyMatrixCSV} title="Copiar matriz de incidência (CSV)">
         <Copy size={12} />Matriz CSV
@@ -183,7 +266,6 @@ function CanvasToolsPanel({
 
       <span style={divider} aria-hidden="true" />
 
-      <span style={groupLabel}>Painel</span>
       <button
         type="button"
         style={{
@@ -209,11 +291,14 @@ function CanvasToolsPanel({
         {summaryVisible ? <EyeOff size={12} /> : <Eye size={12} />}Resumo
       </button>
 
-      {pendingConnection && (
-        <span style={{ marginLeft: 'auto', color: 'var(--accent)', fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap' }}>
-          Clique em um nó para conectar. Esc cancela.
-        </span>
-      )}
+      <button
+        type="button"
+        style={{ ...btnPrimary, marginLeft: 'auto' }}
+        onClick={onToggleEditMode}
+        title="Retornar ao modo de operação"
+      >
+        <Check size={12} />Concluir Edição
+      </button>
 
       <input ref={fileRef} type="file" accept=".json" onChange={onFileUpload} className="hidden" />
     </div>
@@ -240,14 +325,14 @@ function useAdjacencyMatrix(nodes: Node<FlowNodeData>[], edges: Edge<FlowEdgeDat
 }
 
 export function WorkspaceCanvas() {
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node<FlowNodeData>>(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge<FlowEdgeData>>(initialEdges);
+  const [nodes, setNodes] = useState<Node<FlowNodeData>[]>(initialNodes);
+  const [edges, setEdges] = useState<Edge<FlowEdgeData>[]>(initialEdges);
+  const [editMode, setEditMode] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [reconcileResult, setReconcileResult] = useState<ReconcileResult | null>(null);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [summaryVisible, setSummaryVisible] = useState(true);
   const [edgeModal, setEdgeModal] = useState<EdgeModalState | null>(null);
-  const [pendingConn, setPendingConn] = useState<PendingConn | null>(null);
   const [paneMenu, setPaneMenu] = useState<{ x: number; y: number; flowX: number; flowY: number } | null>(null);
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -258,10 +343,7 @@ export function WorkspaceCanvas() {
   const [versionDiffOpen, setVersionDiffOpen] = useState(false);
   const [history, setHistory] = useState<{ past: CanvasSnapshot[]; future: CanvasSnapshot[] }>({ past: [], future: [] });
 
-  const rfInstance = useRef<ReactFlowInstance<Node<FlowNodeData>, Edge<FlowEdgeData>> | null>(null);
-  const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const hoveredNodeId = useRef<string | null>(null);
-  const suppressNextCtx = useRef(false);
+  const pidCanvasRef = useRef<PIDCanvasHandle | null>(null);
   const autoLoadDone = useRef(false);
 
   // Refs to keep track of current state without triggering re-renders in snapshots
@@ -315,12 +397,14 @@ export function WorkspaceCanvas() {
     setActiveWorkspace({ description: found.description, id: found.ID, name: found.name });
     setWorkspaceDraft({ description: found.description, id: found.ID, name: found.name });
 
-    if (viewport) {
-      window.requestAnimationFrame(() => {
-        void rfInstance.current?.setViewport(viewport);
-      });
-    }
-  }, [workspaces, workspacesLoading, setNodes, setEdges]);
+    window.requestAnimationFrame(() => {
+      if (viewport) {
+        pidCanvasRef.current?.setViewport(viewport);
+      } else {
+        pidCanvasRef.current?.fitView();
+      }
+    });
+  }, [workspaces, workspacesLoading]);
 
   const edgeNames = useMemo(() => edges.map((edge) => edge.data?.name ?? edge.id), [edges]);
   const adjacencyMatrix = useAdjacencyMatrix(nodes, edges);
@@ -345,28 +429,20 @@ export function WorkspaceCanvas() {
     setNodes(previous.nodes);
     setEdges(previous.edges);
     setSelectedEdgeId(null);
-  }, [history.past, setEdges, setNodes]);
+  }, [history.past]);
 
   const redoCanvas = useCallback(() => {
     const next = history.future[0];
     if (!next) return;
 
     setHistory((current) => ({
-      past: [...current.past, cloneCanvas(nodesRef.current, edgesRef.current)].slice(-50),
+      past: [...current.past, cloneCanvas(nodesRef.current, edgesRef.current)].slice(0, 50),
       future: current.future.slice(1),
     }));
     setNodes(next.nodes);
     setEdges(next.edges);
     setSelectedEdgeId(null);
-  }, [history.future, setEdges, setNodes]);
-
-  const handleNodesChange = useCallback((changes: NodeChange<Node<FlowNodeData>>[]) => {
-    onNodesChange(changes);
-  }, [onNodesChange]);
-
-  const handleEdgesChange = useCallback((changes: EdgeChange<Edge<FlowEdgeData>>[]) => {
-    onEdgesChange(changes);
-  }, [onEdgesChange]);
+  }, [history.future]);
 
   const openEdgeModal = useCallback((params: Edge | Connection) => {
     const existing = 'id' in params ? edges.find((edge) => edge.id === (params as Edge).id) : undefined;
@@ -377,69 +453,6 @@ export function WorkspaceCanvas() {
       tolerance: String(existing?.data?.tolerance ?? 0.05),
     });
   }, [edges]);
-
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-
-    const down = (e: MouseEvent) => {
-      if (e.button !== 2) return;
-      const nodeEl = (e.target as HTMLElement).closest<HTMLElement>('.react-flow__node');
-      if (!nodeEl) return;
-      const nodeId = nodeEl.dataset.id;
-      if (!nodeId || !rfInstance.current) return;
-      e.preventDefault();
-
-      const sourceHandles = Array.from(nodeEl.querySelectorAll<HTMLElement>('.react-flow__handle-source'));
-      let sx: number;
-      let sy: number;
-      if (sourceHandles.length > 0) {
-        const best = sourceHandles.reduce((a, b) => {
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
-          const ca = ra.top + ra.height / 2;
-          const cb = rb.top + rb.height / 2;
-          return Math.abs(ca - e.clientY) < Math.abs(cb - e.clientY) ? a : b;
-        });
-        const r = best.getBoundingClientRect();
-        sx = r.left + r.width / 2;
-        sy = r.top + r.height / 2;
-      } else {
-        const r = nodeEl.getBoundingClientRect();
-        sx = r.right;
-        sy = r.top + r.height / 2;
-      }
-
-      setPendingConn({ sourceId: nodeId, sx, sy, mx: e.clientX, my: e.clientY });
-    };
-
-    el.addEventListener('mousedown', down);
-    return () => el.removeEventListener('mousedown', down);
-  }, []);
-
-  useEffect(() => {
-    if (!pendingConn) return;
-    const move = (e: MouseEvent) => setPendingConn((p) => p ? { ...p, mx: e.clientX, my: e.clientY } : null);
-    const up = (e: MouseEvent) => {
-      if (e.button !== 2) return;
-      suppressNextCtx.current = true;
-      const targetId = hoveredNodeId.current;
-      if (targetId && targetId !== pendingConn.sourceId) {
-        openEdgeModal({ source: pendingConn.sourceId, target: targetId, sourceHandle: null, targetHandle: null });
-      }
-      setPendingConn(null);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-    return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
-  }, [openEdgeModal, pendingConn]);
-
-  useEffect(() => {
-    if (!pendingConn) return;
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPendingConn(null); };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [pendingConn]);
 
   const confirmEdge = useCallback(() => {
     if (!edgeModal) return;
@@ -473,63 +486,40 @@ export function WorkspaceCanvas() {
       );
     }
     setEdgeModal(null);
-  }, [edgeModal, edges, recordCanvasSnapshot, setEdges]);
+  }, [edgeModal, edges, recordCanvasSnapshot]);
 
-  const onConnect = useCallback((params: Edge | Connection) => openEdgeModal(params), [openEdgeModal]);
-  const onNodeMouseEnter = useCallback((_: React.MouseEvent, node: Node<FlowNodeData>) => {
-    hoveredNodeId.current = node.id;
+  const handleNodePositionChange = useCallback((nodeId: string, position: { x: number; y: number }) => {
+    setNodes((cur) => cur.map((node) => (node.id === nodeId ? { ...node, position } : node)));
   }, []);
-  const onNodeMouseLeave = useCallback(() => { hoveredNodeId.current = null; }, []);
-  const onNodeClick = useCallback((_: React.MouseEvent, node: Node<FlowNodeData>) => {
-    if (!pendingConn || node.id === pendingConn.sourceId) return;
-    openEdgeModal({ source: pendingConn.sourceId, target: node.id, sourceHandle: null, targetHandle: null });
-    setPendingConn(null);
-  }, [openEdgeModal, pendingConn]);
-  const onNodeDoubleClick = useCallback((e: React.MouseEvent, node: Node<FlowNodeData>) => {
-    e.preventDefault();
-    setNodeMenu({ x: e.clientX, y: e.clientY, nodeId: node.id });
+
+  const handleNodeDoubleClick = useCallback((e: React.MouseEvent, nodeId: string) => {
+    setNodeMenu({ x: e.clientX, y: e.clientY, nodeId });
   }, []);
-  const onNodeContextMenu = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    suppressNextCtx.current = false;
-  }, []);
-  const onEdgeDoubleClick = useCallback((_: React.MouseEvent, edge: Edge<FlowEdgeData>) => {
-    openEdgeModal(edge);
-  }, [openEdgeModal]);
-  const onPaneClick = useCallback(() => {
-    if (pendingConn) setPendingConn(null);
-  }, [pendingConn]);
-  const onPaneContextMenu = useCallback((e: React.MouseEvent | MouseEvent) => {
-    if (pendingConn) { setPendingConn(null); return; }
-    if (suppressNextCtx.current) { suppressNextCtx.current = false; return; }
-    e.preventDefault();
-    if (!rfInstance.current || !wrapperRef.current) return;
-    const bounds = wrapperRef.current.getBoundingClientRect();
-    const flowPos = rfInstance.current.screenToFlowPosition({ x: e.clientX - bounds.left, y: e.clientY - bounds.top });
+
+  const handlePaneContextMenu = useCallback((e: React.MouseEvent, flowPos: { x: number; y: number }) => {
     setPaneMenu({ x: e.clientX, y: e.clientY, flowX: flowPos.x, flowY: flowPos.y });
-  }, [pendingConn]);
+  }, []);
 
   const addNodeAtPaneMenu = useCallback(() => {
     if (!paneMenu) return;
     const id = nextNodeId();
     recordCanvasSnapshot();
     setNodes((cur) => [...cur, makeNode(id, paneMenu.flowX, paneMenu.flowY)]);
-  }, [paneMenu, recordCanvasSnapshot, setNodes]);
+  }, [paneMenu, recordCanvasSnapshot]);
 
   const renameNode = useCallback((nodeId: string) => {
     const node = nodes.find((n) => n.id === nodeId);
     const next = window.prompt('Nome do nó:', node?.data.label ?? '');
     if (!next) return;
     recordCanvasSnapshot();
-    setNodes((cur) => cur.map((node) => node.id === nodeId ? { ...node, data: { ...node.data, label: next } } : node));
-  }, [nodes, recordCanvasSnapshot, setNodes]);
+    setNodes((cur) => cur.map((n) => n.id === nodeId ? { ...n, data: { ...n.data, label: next } } : n));
+  }, [nodes, recordCanvasSnapshot]);
 
   const deleteNode = useCallback((nodeId: string) => {
     recordCanvasSnapshot();
     setNodes((cur) => cur.filter((node) => node.id !== nodeId));
     setEdges((cur) => cur.filter((edge) => edge.source !== nodeId && edge.target !== nodeId));
-  }, [recordCanvasSnapshot, setNodes, setEdges]);
+  }, [recordCanvasSnapshot]);
 
   function openSaveWorkspaceModal(mode: 'create' | 'update' = 'create') {
     const isUpdate = mode === 'update' && activeWorkspace;
@@ -542,10 +532,6 @@ export function WorkspaceCanvas() {
   }
 
   async function saveWorkspace() {
-    if (!rfInstance.current) {
-      setStatus('Canvas ainda não está pronto.');
-      return;
-    }
     if (!workspaceDraft.name.trim()) {
       setStatus('Nome do layout é obrigatório.');
       return;
@@ -556,10 +542,10 @@ export function WorkspaceCanvas() {
         id: workspaceDraft.id,
         name: workspaceDraft.name.trim(),
         description: workspaceDraft.description.trim(),
-        data: createWorkspaceFlowData(rfInstance.current.toObject() as {
-          edges: Edge<FlowEdgeData>[];
-          nodes: Node<FlowNodeData>[];
-          viewport?: { x: number; y: number; zoom: number };
+        data: createWorkspaceFlowData({
+          nodes: nodesRef.current,
+          edges: edgesRef.current,
+          viewport: pidCanvasRef.current?.getViewport(),
         }),
       });
       setWorkspaceDraft({ description: saved.description, id: saved.ID, name: saved.name });
@@ -584,11 +570,13 @@ export function WorkspaceCanvas() {
     setLoadModalOpen(false);
     setStatus(`Layout "${workspace.name}" carregado.`);
 
-    if (viewport) {
-      window.requestAnimationFrame(() => {
-        void rfInstance.current?.setViewport(viewport);
-      });
-    }
+    window.requestAnimationFrame(() => {
+      if (viewport) {
+        pidCanvasRef.current?.setViewport(viewport);
+      } else {
+        pidCanvasRef.current?.fitView();
+      }
+    });
   }
 
   function autoLayoutPlant() {
@@ -599,7 +587,7 @@ export function WorkspaceCanvas() {
     setEdges(laidOutEdges);
     setStatus('Planta organizada (Sugiyama + minimização de cruzamentos).');
     window.requestAnimationFrame(() => {
-      rfInstance.current?.fitView({ padding: 0.16 });
+      pidCanvasRef.current?.fitView();
     });
   }
 
@@ -670,6 +658,12 @@ export function WorkspaceCanvas() {
     a.click();
     URL.revokeObjectURL(url);
     setStatus('Topologia exportada em JSON.');
+  }
+
+  function exportPlantSVG() {
+    const slug = (activeWorkspace?.name || 'radare-pid').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    pidCanvasRef.current?.exportSVG(`${slug}.svg`);
+    setStatus('Diagrama P&ID exportado em SVG.');
   }
 
   async function deleteWorkspace(workspace: Workspace) {
@@ -752,10 +746,6 @@ export function WorkspaceCanvas() {
     if (file) await reconcile(file);
   }
 
-  const onEdgeClick = useCallback((_: React.MouseEvent, edge: Edge<FlowEdgeData>) => {
-    setSelectedEdgeId(edge.id);
-  }, []);
-
   function focusEdge(edgeId: string) {
     setSelectedEdgeId(edgeId);
     setEdges((prev) => prev.map((e) => ({ ...e, selected: e.id === edgeId })));
@@ -764,16 +754,16 @@ export function WorkspaceCanvas() {
     const src = nodesRef.current.find((n) => n.id === edge.source);
     const dst = nodesRef.current.find((n) => n.id === edge.target);
     if (!src || !dst) return;
-    const midX = (src.position.x + dst.position.x) / 2 + 75;
-    const midY = (src.position.y + dst.position.y) / 2 + 25;
-    void rfInstance.current?.setCenter(midX, midY, { zoom: 1.05, duration: 350 });
+    const midX = (src.position.x + dst.position.x) / 2 + 80;
+    const midY = (src.position.y + dst.position.y) / 2 + 40;
+    pidCanvasRef.current?.setCenter(midX, midY, 1.05);
   }
 
   const wsDotColor = wsStatus === 'connected' ? '#10b981' : wsStatus === 'connecting' ? '#fbbf24' : '#f87171';
   const wsDotTitle = wsStatus === 'connected' ? 'WS: Conectado' : wsStatus === 'connecting' ? 'WS: Conectando...' : 'WS: Desconectado';
 
   return (
-    <div className="flex h-full overflow-hidden" style={pendingConn ? { cursor: 'crosshair' } : undefined}>
+    <div className="flex h-full overflow-hidden">
       <div className="flex flex-1 flex-col overflow-hidden">
         <div style={{ position: 'relative' }}>
           <WorkspaceToolbar
@@ -851,51 +841,41 @@ export function WorkspaceCanvas() {
         )}
 
         <CanvasToolsPanel
+          editMode={editMode}
           hasReconcileResult={Boolean(reconcileResult)}
           onAddNode={addToolbarNode}
           onAutoLayout={autoLayoutPlant}
           onClearReconciliation={clearReconciliationResults}
           onCopyMatrixCSV={() => void copyMatrixCSV()}
           onExportJSON={exportTopologyJSON}
+          onExportSVG={exportPlantSVG}
           onFileUpload={handleFileUpload}
-          onFitView={() => rfInstance.current?.fitView({ padding: 0.16 })}
+          onFitView={() => pidCanvasRef.current?.fitView()}
+          onLoadLayouts={() => setLoadModalOpen(true)}
+          onReconcile={() => void reconcile()}
+          onToggleEditMode={() => setEditMode((prev) => !prev)}
           onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
           onToggleSummary={() => setSummaryVisible((visible) => !visible)}
           onValidateTopology={validateTopology}
-          pendingConnection={Boolean(pendingConn)}
           sidebarVisible={sidebarVisible}
           summaryVisible={summaryVisible}
         />
 
-        <div ref={wrapperRef} className="relative flex-1 overflow-hidden">
-          <ReactFlow
+        <div className="relative flex-1 overflow-hidden">
+          <PIDCanvas
+            ref={pidCanvasRef}
             nodes={nodes}
             edges={edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            onNodesChange={handleNodesChange}
-            onEdgesChange={handleEdgesChange}
-            onConnect={onConnect}
-            onNodeMouseEnter={onNodeMouseEnter}
-            onNodeMouseLeave={onNodeMouseLeave}
-            onNodeClick={onNodeClick}
-            onNodeDoubleClick={onNodeDoubleClick}
-            onNodeContextMenu={onNodeContextMenu}
-            onEdgeDoubleClick={onEdgeDoubleClick}
-            onEdgeClick={onEdgeClick}
-            onPaneClick={onPaneClick}
-            onPaneContextMenu={onPaneContextMenu}
-            onNodeDragStop={recordCanvasSnapshot}
-            onEdgesDelete={recordCanvasSnapshot}
-            onNodesDelete={recordCanvasSnapshot}
-            onSelectionDragStop={recordCanvasSnapshot}
-            onInit={(instance) => { rfInstance.current = instance; }}
-            fitView
-            style={{ background: 'var(--canvas-bg)' }}
-          >
-            <Controls />
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--canvas-dot)" />
-          </ReactFlow>
+            editMode={editMode}
+            selectedEdgeId={selectedEdgeId}
+            onSelectEdge={setSelectedEdgeId}
+            onEdgeDoubleClick={openEdgeModal}
+            onNodePositionChange={handleNodePositionChange}
+            onNodeDragStart={recordCanvasSnapshot}
+            onNodeDoubleClick={handleNodeDoubleClick}
+            onPaneContextMenu={handlePaneContextMenu}
+            onConnectPorts={openEdgeModal}
+          />
         </div>
       </div>
 
@@ -910,8 +890,6 @@ export function WorkspaceCanvas() {
           reconcileResult={reconcileResult}
         />
       )}
-
-      {pendingConn && <GhostWire conn={pendingConn} />}
 
       {paneMenu && (
         <PaneMenu
