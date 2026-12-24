@@ -71,9 +71,7 @@ function CanvasToolsPanel({
   onToggleSidebar,
   onToggleSummary,
   onValidateTopology,
-  open,
   pendingConnection,
-  setOpen,
   sidebarVisible,
   summaryVisible,
 }: {
@@ -88,78 +86,131 @@ function CanvasToolsPanel({
   onToggleSidebar: () => void;
   onToggleSummary: () => void;
   onValidateTopology: () => void;
-  open: boolean;
   pendingConnection: boolean;
-  setOpen: (open: boolean) => void;
   sidebarVisible: boolean;
   summaryVisible: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const btn: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-start', gap: 6, padding: '6px 9px', border: '1px solid var(--border-md)', borderRadius: 4, background: 'var(--surface)', color: 'var(--tx-2)', cursor: 'pointer', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' };
-  const label: React.CSSProperties = { fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--tx-3)', margin: '8px 0 6px' };
+  const btn: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    padding: '4px 8px',
+    border: '1px solid var(--border-md)',
+    borderRadius: 4,
+    background: 'var(--bg)',
+    color: 'var(--tx-2)',
+    cursor: 'pointer',
+    fontSize: 11,
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+  };
+  const divider: React.CSSProperties = {
+    width: 1,
+    height: 18,
+    background: 'var(--border)',
+    margin: '0 4px',
+    flexShrink: 0,
+  };
+  const groupLabel: React.CSSProperties = {
+    fontSize: 9,
+    textTransform: 'uppercase',
+    letterSpacing: '0.1em',
+    color: 'var(--tx-3)',
+    marginRight: 2,
+    userSelect: 'none',
+    flexShrink: 0,
+  };
 
   return (
     <div
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '5px 10px',
+        borderBottom: '1px solid var(--border)',
+        background: 'var(--surface)',
+        overflowX: 'auto',
+        flexShrink: 0,
       }}
-      style={{ position: 'absolute', left: 14, top: 14, zIndex: 10, maxWidth: 340 }}
     >
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        style={{ ...btn, background: open ? 'var(--accent-bg)' : 'var(--surface)', color: open ? 'var(--accent)' : 'var(--tx-2)', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}
-      >
-        Ferramentas
+      <span style={groupLabel}>Modelagem</span>
+      <button type="button" style={btn} onClick={() => onAddNode('process')} title="Adicionar unidade de processo">
+        <Plus size={12} />+ Processo
+      </button>
+      <button type="button" style={btn} onClick={() => onAddNode('boundary')} title="Adicionar fronteira / fonte">
+        <Plus size={12} />+ Fronteira
+      </button>
+      <button type="button" style={btn} onClick={onAutoLayout} title="Organizar planta">
+        <LayoutGrid size={12} />Organizar
+      </button>
+      <button type="button" style={btn} onClick={onValidateTopology} title="Validar topologia">
+        <CheckCircle2 size={12} />Validar
       </button>
 
-      {open && (
-        <div style={{ marginTop: 8, width: 340, border: '1px solid var(--border)', borderRadius: 6, background: 'var(--surface)', boxShadow: '0 16px 38px rgba(0,0,0,0.18)', padding: 12 }}>
-          <p style={{ ...label, marginTop: 0 }}>Topologia & Modelagem</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
-            <button type="button" style={btn} onClick={() => onAddNode('process')}><Plus size={12} />Unidade Processo</button>
-            <button type="button" style={btn} onClick={() => onAddNode('boundary')}><Plus size={12} />Fronteira / Fonte</button>
-            <button type="button" style={btn} onClick={onAutoLayout}><LayoutGrid size={12} />Organizar Planta</button>
-            <button type="button" style={btn} onClick={onValidateTopology}><CheckCircle2 size={12} />Validar Topologia</button>
-            <button type="button" style={btn} onClick={onFitView}><Maximize2 size={12} />Centralizar Planta</button>
-          </div>
+      <span style={divider} aria-hidden="true" />
 
-          <p style={label}>Dados & Análise</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
-            <button type="button" style={btn} onClick={onCopyMatrixCSV}><Copy size={12} />Matriz (CSV)</button>
-            <button type="button" style={btn} onClick={onExportJSON}><Upload size={12} />Exportar JSON</button>
-            <button type="button" style={btn} onClick={() => fileRef.current?.click()}><Download size={12} />Importar JSON</button>
-            <button
-              type="button"
-              style={{ ...btn, opacity: hasReconcileResult ? 1 : 0.45, cursor: hasReconcileResult ? 'pointer' : 'not-allowed' }}
-              disabled={!hasReconcileResult}
-              onClick={onClearReconciliation}
-            >
-              <RotateCcw size={12} />Limpar Cálculo
-            </button>
-          </div>
+      <span style={groupLabel}>Análise</span>
+      <button type="button" style={btn} onClick={onFitView} title="Centralizar planta">
+        <Maximize2 size={12} />Centralizar
+      </button>
+      <button
+        type="button"
+        style={{ ...btn, opacity: hasReconcileResult ? 1 : 0.45, cursor: hasReconcileResult ? 'pointer' : 'not-allowed' }}
+        disabled={!hasReconcileResult}
+        onClick={onClearReconciliation}
+        title="Limpar resultados da reconciliação"
+      >
+        <RotateCcw size={12} />Limpar
+      </button>
 
-          <p style={label}>Visualização</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
-            <button type="button" style={btn} onClick={onToggleSidebar}>
-              {sidebarVisible ? <EyeOff size={12} /> : <Eye size={12} />}
-              {sidebarVisible ? 'Ocultar painel' : 'Exibir painel'}
-            </button>
-            <button type="button" style={btn} onClick={onToggleSummary}>
-              {summaryVisible ? <EyeOff size={12} /> : <Eye size={12} />}
-              {summaryVisible ? 'Ocultar resumo' : 'Exibir resumo'}
-            </button>
-          </div>
+      <span style={divider} aria-hidden="true" />
 
-          {pendingConnection && (
-            <p style={{ margin: '10px 0 0', color: 'var(--accent)', fontSize: 11 }}>
-              Clique em um nó para conectar. Esc cancela.
-            </p>
-          )}
-        </div>
+      <span style={groupLabel}>Dados</span>
+      <button type="button" style={btn} onClick={() => fileRef.current?.click()} title="Importar JSON">
+        <Download size={12} />Importar
+      </button>
+      <button type="button" style={btn} onClick={onExportJSON} title="Exportar JSON">
+        <Upload size={12} />Exportar
+      </button>
+      <button type="button" style={btn} onClick={onCopyMatrixCSV} title="Copiar matriz de incidência (CSV)">
+        <Copy size={12} />Matriz CSV
+      </button>
+
+      <span style={divider} aria-hidden="true" />
+
+      <span style={groupLabel}>Painel</span>
+      <button
+        type="button"
+        style={{
+          ...btn,
+          background: sidebarVisible ? 'var(--accent-bg)' : 'var(--bg)',
+          color: sidebarVisible ? 'var(--accent)' : 'var(--tx-2)',
+        }}
+        onClick={onToggleSidebar}
+        title={sidebarVisible ? 'Ocultar painel lateral' : 'Exibir painel lateral'}
+      >
+        {sidebarVisible ? <EyeOff size={12} /> : <Eye size={12} />}Painel
+      </button>
+      <button
+        type="button"
+        style={{
+          ...btn,
+          background: summaryVisible ? 'var(--accent-bg)' : 'var(--bg)',
+          color: summaryVisible ? 'var(--accent)' : 'var(--tx-2)',
+        }}
+        onClick={onToggleSummary}
+        title={summaryVisible ? 'Ocultar resumo' : 'Exibir resumo'}
+      >
+        {summaryVisible ? <EyeOff size={12} /> : <Eye size={12} />}Resumo
+      </button>
+
+      {pendingConnection && (
+        <span style={{ marginLeft: 'auto', color: 'var(--accent)', fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap' }}>
+          Clique em um nó para conectar. Esc cancela.
+        </span>
       )}
 
       <input ref={fileRef} type="file" accept=".json" onChange={onFileUpload} className="hidden" />
@@ -202,7 +253,6 @@ export function WorkspaceCanvas() {
   const [workspaceDraft, setWorkspaceDraft] = useState<WorkspaceDraft>({ description: '', name: '' });
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceDraft | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const [versionDiffOpen, setVersionDiffOpen] = useState(false);
   const [history, setHistory] = useState<{ past: CanvasSnapshot[]; future: CanvasSnapshot[] }>({ past: [], future: [] });
 
@@ -777,6 +827,19 @@ export function WorkspaceCanvas() {
     setSelectedEdgeId(edge.id);
   }, []);
 
+  function focusEdge(edgeId: string) {
+    setSelectedEdgeId(edgeId);
+    setEdges((prev) => prev.map((e) => ({ ...e, selected: e.id === edgeId })));
+    const edge = edgesRef.current.find((e) => e.id === edgeId);
+    if (!edge) return;
+    const src = nodesRef.current.find((n) => n.id === edge.source);
+    const dst = nodesRef.current.find((n) => n.id === edge.target);
+    if (!src || !dst) return;
+    const midX = (src.position.x + dst.position.x) / 2 + 75;
+    const midY = (src.position.y + dst.position.y) / 2 + 25;
+    void rfInstance.current?.setCenter(midX, midY, { zoom: 1.05, duration: 350 });
+  }
+
   const wsDotColor = wsStatus === 'connected' ? '#10b981' : wsStatus === 'connecting' ? '#fbbf24' : '#f87171';
   const wsDotTitle = wsStatus === 'connected' ? 'WS: Conectado' : wsStatus === 'connecting' ? 'WS: Conectando...' : 'WS: Desconectado';
 
@@ -858,26 +921,24 @@ export function WorkspaceCanvas() {
           </div>
         )}
 
-        <div ref={wrapperRef} className="relative flex-1 overflow-hidden">
-          <CanvasToolsPanel
-            hasReconcileResult={Boolean(reconcileResult)}
-            onAddNode={addToolbarNode}
-            onAutoLayout={autoLayoutPlant}
-            onClearReconciliation={clearReconciliationResults}
-            onCopyMatrixCSV={() => void copyMatrixCSV()}
-            onExportJSON={exportTopologyJSON}
-            onFileUpload={handleFileUpload}
-            onFitView={() => rfInstance.current?.fitView({ padding: 0.16 })}
-            onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
-            onToggleSummary={() => setSummaryVisible((visible) => !visible)}
-            onValidateTopology={validateTopology}
-            open={toolsOpen}
-            pendingConnection={Boolean(pendingConn)}
-            setOpen={setToolsOpen}
-            sidebarVisible={sidebarVisible}
-            summaryVisible={summaryVisible}
-          />
+        <CanvasToolsPanel
+          hasReconcileResult={Boolean(reconcileResult)}
+          onAddNode={addToolbarNode}
+          onAutoLayout={autoLayoutPlant}
+          onClearReconciliation={clearReconciliationResults}
+          onCopyMatrixCSV={() => void copyMatrixCSV()}
+          onExportJSON={exportTopologyJSON}
+          onFileUpload={handleFileUpload}
+          onFitView={() => rfInstance.current?.fitView({ padding: 0.16 })}
+          onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
+          onToggleSummary={() => setSummaryVisible((visible) => !visible)}
+          onValidateTopology={validateTopology}
+          pendingConnection={Boolean(pendingConn)}
+          sidebarVisible={sidebarVisible}
+          summaryVisible={summaryVisible}
+        />
 
+        <div ref={wrapperRef} className="relative flex-1 overflow-hidden">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -912,6 +973,7 @@ export function WorkspaceCanvas() {
         <WorkspaceSidebar
           edges={edges}
           matrix={adjacencyMatrix}
+          onSelectEdge={focusEdge}
           selectedEdgeId={selectedEdgeId}
           status={status}
           summaryVisible={summaryVisible}
