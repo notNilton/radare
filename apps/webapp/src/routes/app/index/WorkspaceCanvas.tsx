@@ -33,6 +33,7 @@ import { WorkspaceSidebar } from './components/WorkspaceSidebar';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
 import { WorkspaceLoadModal, WorkspaceSaveModal, WorkspaceVersionDiffModal } from './components/WorkspaceModals';
 import { formatEdgeLabel, generateEdgeName, getCorrectionHeatmapStyle, makeNode, nextNodeId, syncNodeSeq } from './flowUtils';
+import { computeOrganicLayout } from './layoutEngine';
 import { initialEdges, initialNodes } from './presets';
 import type { EdgeModalState, FlowEdgeData, FlowNodeData, PendingConn, WorkspaceDraft } from './types';
 import { createWorkspaceFlowData, restoreWorkspaceFlowData } from './workspaceFlow';
@@ -592,83 +593,10 @@ export function WorkspaceCanvas() {
   function autoLayoutPlant() {
     if (nodes.length === 0) return;
     recordCanvasSnapshot();
-
-    // Compute per-node flow throughput for priority placement along main process spine
-    const throughput = new Map<string, number>();
-    const inDeg = new Map<string, number>();
-    const adj = new Map<string, string[]>();
-    for (const n of nodes) {
-      throughput.set(n.id, 0);
-      inDeg.set(n.id, 0);
-      adj.set(n.id, []);
-    }
-    for (const e of edges) {
-      const v = Math.abs(e.data?.value ?? 1);
-      throughput.set(e.source, (throughput.get(e.source) ?? 0) + v);
-      throughput.set(e.target, (throughput.get(e.target) ?? 0) + v);
-      // Ignore obvious backward recycle edges when ranking columns
-      const srcX = nodes.find((n) => n.id === e.source)?.position.x ?? 0;
-      const dstX = nodes.find((n) => n.id === e.target)?.position.x ?? 0;
-      if (dstX >= srcX || inDeg.get(e.target) === 0) {
-        adj.get(e.source)?.push(e.target);
-        inDeg.set(e.target, (inDeg.get(e.target) ?? 0) + 1);
-      }
-    }
-
-    // Kahn topological longest-path rank
-    const rank = new Map<string, number>();
-    const queue: string[] = [];
-    for (const n of nodes) {
-      rank.set(n.id, 0);
-      if ((inDeg.get(n.id) ?? 0) === 0) queue.push(n.id);
-    }
-    const visited = new Set<string>();
-    while (queue.length > 0) {
-      const u = queue.shift()!;
-      visited.add(u);
-      const rU = rank.get(u) ?? 0;
-      for (const v of adj.get(u) ?? []) {
-        if ((rank.get(v) ?? 0) < rU + 1) rank.set(v, rU + 1);
-        const nextDeg = (inDeg.get(v) ?? 1) - 1;
-        inDeg.set(v, nextDeg);
-        if (nextDeg <= 0 && !visited.has(v)) queue.push(v);
-      }
-    }
-
-    // Group by rank and sort by priority: utilities above, main high-throughput spine centered, effluents below
-    const byRank = new Map<number, Node<FlowNodeData>[]>();
-    for (const n of nodes) {
-      const r = rank.get(n.id) ?? 0;
-      if (!byRank.has(r)) byRank.set(r, []);
-      byRank.get(r)!.push(n);
-    }
-
-    const X_STEP = 420;
-    const Y_STEP = 200;
-    const updatedPositions = new Map<string, { x: number; y: number }>();
-
-    for (const [r, group] of byRank.entries()) {
-      group.sort((a, b) => {
-        const aLbl = (a.data?.label ?? '').toLowerCase();
-        const bLbl = (b.data?.label ?? '').toLowerCase();
-        const aUtil = aLbl.includes('vapor') || aLbl.includes('caldeira') || aLbl.includes('biomassa') ? -1 : 0;
-        const bUtil = bLbl.includes('vapor') || bLbl.includes('caldeira') || bLbl.includes('biomassa') ? -1 : 0;
-        if (aUtil !== bUtil) return aUtil - bUtil;
-        return (throughput.get(b.id) ?? 0) - (throughput.get(a.id) ?? 0);
-      });
-      const startY = 140 - ((group.length - 1) * Y_STEP) / 2;
-      group.forEach((n, idx) => {
-        updatedPositions.set(n.id, { x: r * X_STEP - 600, y: Math.round(startY + idx * Y_STEP) });
-      });
-    }
-
-    setNodes((prev) =>
-      prev.map((n) => ({
-        ...n,
-        position: updatedPositions.get(n.id) ?? n.position,
-      })),
-    );
-    setStatus('Planta organizada por prioridade topológica (420px × 200px).');
+    const { nodes: laidOutNodes, edges: laidOutEdges } = computeOrganicLayout(nodes, edges);
+    setNodes(laidOutNodes);
+    setEdges(laidOutEdges);
+    setStatus('Planta organizada (Sugiyama + minimização de cruzamentos).');
     window.requestAnimationFrame(() => {
       rfInstance.current?.fitView({ padding: 0.16 });
     });
