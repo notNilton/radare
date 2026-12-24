@@ -45,6 +45,23 @@ func TestReconcile(t *testing.T) {
 		if result.ChiSquare <= 0 {
 			t.Errorf("ChiSquare deve ser positivo. Obtido: %f", result.ChiSquare)
 		}
+
+		if len(result.LagrangeMultipliers) != 1 {
+			t.Errorf("esperado 1 multiplicador de Lagrange, obtido %d", len(result.LagrangeMultipliers))
+		}
+
+		if len(result.Residuals) != 3 {
+			t.Errorf("esperado 3 resíduos, obtido %d", len(result.Residuals))
+		}
+		// KKT stationarity check: W*(x - m) + B^T * lambda = 0
+		for i := 0; i < 3; i++ {
+			sigma := measurements[i] * tolerances[i]
+			w := 1.0 / (sigma * sigma)
+			kkt := w*result.Residuals[i] + constraints.At(0, i)*result.LagrangeMultipliers[0]
+			if math.Abs(kkt) > 1e-9 {
+				t.Errorf("condição KKT violada no índice %d: %e", i, kkt)
+			}
+		}
 	})
 
 	t.Run("Matriz Singular", func(t *testing.T) {
@@ -121,5 +138,26 @@ func TestGlobalTestIdentifiesOutlierContribution(t *testing.T) {
 
 	if result.CriticalValue < 3.8 || result.CriticalValue > 3.9 {
 		t.Fatalf("expected critical value near 3.84, got %f", result.CriticalValue)
+	}
+}
+
+func TestReconcileValidationErrors(t *testing.T) {
+	validMeas := []float64{100, 50, 50}
+	validTol := []float64{0.01, 0.01, 0.01}
+	validB := mat.NewDense(1, 3, []float64{1, -1, -1})
+
+	if _, err := Reconcile(validMeas, validTol, nil); err == nil {
+		t.Error("expected error for nil constraints")
+	}
+	if _, err := Reconcile([]float64{100, 50, math.NaN()}, validTol, validB); err == nil {
+		t.Error("expected error for NaN measurement")
+	}
+	if _, err := Reconcile(validMeas, []float64{0.01, -0.01, 0.01}, validB); err == nil {
+		t.Error("expected error for negative tolerance")
+	}
+	// Rank-deficient constraint matrix (row 2 = 2 * row 1)
+	depB := mat.NewDense(2, 3, []float64{1, -1, -1, 2, -2, -2})
+	if _, err := Reconcile(validMeas, validTol, depB); err == nil {
+		t.Error("expected error for rank-deficient constraints")
 	}
 }

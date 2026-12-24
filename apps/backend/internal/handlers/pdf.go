@@ -15,6 +15,21 @@ const (
 )
 
 func buildSimplePDF(lines []string) []byte {
+	return buildPDFWithFont(lines, "Helvetica", 10)
+}
+
+func buildMonospacePDF(lines []string) []byte {
+	return buildPDFWithFont(lines, "Courier", 8)
+}
+
+func buildPDFWithFont(lines []string, baseFont string, fontSize int) []byte {
+	if baseFont == "" {
+		baseFont = "Helvetica"
+	}
+	if fontSize <= 0 {
+		fontSize = 10
+	}
+
 	chunks := chunkLines(lines, maxLinesPerPage())
 	if len(chunks) == 0 {
 		chunks = [][]string{{"Sem registros."}}
@@ -55,11 +70,11 @@ func buildSimplePDF(lines []string) []byte {
 		)
 		writeObj(pageID, pageBody)
 
-		content := buildPDFContent(chunk)
+		content := buildPDFContent(chunk, fontSize)
 		writeObj(contentID, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(content), content))
 	}
 
-	writeObj(fontID, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+	writeObj(fontID, fmt.Sprintf("<< /Type /Font /Subtype /Type1 /BaseFont /%s >>", baseFont))
 
 	startXref := buf.Len()
 	fmt.Fprintf(&buf, "xref\n0 %d\n", totalObjects+1)
@@ -69,14 +84,15 @@ func buildSimplePDF(lines []string) []byte {
 	}
 
 	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\n", totalObjects+1)
-	fmt.Fprintf(&buf, "startxref\n%d\n%%EOF\n", startXref)
+	fmt.Fprintf(&buf, "startxref\n%d\n", startXref)
+	buf.WriteString("%%EOF\n")
 
 	return buf.Bytes()
 }
 
-func buildPDFContent(lines []string) string {
+func buildPDFContent(lines []string, fontSize int) string {
 	var builder strings.Builder
-	builder.WriteString("BT\n/F1 10 Tf\n")
+	builder.WriteString(fmt.Sprintf("BT\n/F1 %d Tf\n", fontSize))
 	builder.WriteString(fmt.Sprintf("%d TL\n", pdfLineHeight))
 	builder.WriteString(fmt.Sprintf("%d %d Td\n", pdfMarginLeft, pdfTop))
 

@@ -22,10 +22,12 @@ import (
 // | B    0  | | λ |   |  0  |
 // ReconcileResult contém os resultados de uma operação de reconciliação.
 type ReconcileResult struct {
-	ReconciledValues []float64
-	ChiSquare        float64
-	DegreesOfFreedom int
-	GlobalTest       GlobalTestResult
+	ReconciledValues    []float64
+	Residuals           []float64
+	LagrangeMultipliers []float64
+	ChiSquare           float64
+	DegreesOfFreedom    int
+	GlobalTest          GlobalTestResult
 }
 
 // GlobalTestResult contains the chi-square gross-error detection result.
@@ -49,6 +51,45 @@ type GlobalTestResult struct {
 // Retorna:
 //   - Um ponteiro para ReconcileResult com os valores reconciliados e estatísticas.
 //   - Um erro se os cálculos falharem (ex: matriz singular, dimensões incompatíveis).
+// ValidateConstraints checks that the constraint matrix is non-nil, non-empty, finite,
+// and has full row rank, returning its numerical rank.
+func ValidateConstraints(constraints *mat.Dense) (int, error) {
+	if constraints == nil {
+		return 0, errors.New("a matriz de restrições não pode ser nula")
+	}
+	numConstraints, numCols := constraints.Dims()
+	if numConstraints == 0 || numCols == 0 {
+		return 0, errors.New("a matriz de restrições não pode estar vazia")
+	}
+	for r := 0; r < numConstraints; r++ {
+		for c := 0; c < numCols; c++ {
+			v := constraints.At(r, c)
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return 0, fmt.Errorf("a matriz de restrições contém valor inválido em (%d, %d)", r, c)
+			}
+		}
+	}
+	var svd mat.SVD
+	if !svd.Factorize(constraints, mat.SVDNone) {
+		return 0, errors.New("falha na decomposição SVD da matriz de restrições")
+	}
+	values := svd.Values(nil)
+	if len(values) == 0 || values[0] == 0 {
+		return 0, errors.New("a matriz de restrições é nula")
+	}
+	tol := math.Max(float64(numConstraints), float64(numCols)) * 1e-12 * values[0]
+	rank := 0
+	for _, v := range values {
+		if v > tol {
+			rank++
+		}
+	}
+	if rank < numConstraints {
+		return rank, fmt.Errorf("a matriz de restrições possui linhas linearmente dependentes (posto %d < %d)", rank, numConstraints)
+	}
+	return rank, nil
+}
+
 func Reconcile(measurements, tolerances []float64, constraints *mat.Dense) (*ReconcileResult, error) {
 	numMeasurements := len(measurements)
 	if numMeasurements == 0 {
@@ -57,16 +98,25 @@ func Reconcile(measurements, tolerances []float64, constraints *mat.Dense) (*Rec
 	if len(tolerances) != numMeasurements {
 		return nil, fmt.Errorf("incompatibilidade de dimensão: medições (%d) e tolerâncias (%d)", numMeasurements, len(tolerances))
 	}
+	if _, err := ValidateConstraints(constraints); err != nil {
+		return nil, err
+	}
 
 	numConstraints, cCols := constraints.Dims()
 	if cCols != numMeasurements {
 		return nil, fmt.Errorf("incompatibilidade de dimensão: colunas das restrições (%d) e medições (%d)", cCols, numMeasurements)
 	}
 
-	// Calcula os desvios padrão absolutos (σ_i = m_i * p_i)
+	// Calcula os desvios padrão absolutos (σ_i = |m_i| * p_i)
 	absDeviations := make([]float64, numMeasurements)
 	for i := 0; i < numMeasurements; i++ {
-		absDeviations[i] = measurements[i] * tolerances[i]
+		if math.IsNaN(measurements[i]) || math.IsInf(measurements[i], 0) {
+			return nil, fmt.Errorf("medição %d contém valor inválido (NaN/Inf)", i)
+		}
+		if math.IsNaN(tolerances[i]) || math.IsInf(tolerances[i], 0) || tolerances[i] <= 0 {
+			return nil, fmt.Errorf("tolerância %d deve ser finita e positiva", i)
+		}
+		absDeviations[i] = math.Abs(measurements[i]) * tolerances[i]
 		if absDeviations[i] == 0 {
 			return nil, fmt.Errorf("a tolerância absoluta para a medição %d é zero, causando divisão por zero", i)
 		}
@@ -91,38 +141,46 @@ func Reconcile(measurements, tolerances []float64, constraints *mat.Dense) (*Rec
 	}
 	rhsVec := mat.NewVecDense(totalDim, rhsData)
 
-	var invLagrange mat.Dense
-	if err := invLagrange.Inverse(lagrangeMatrix); err != nil {
-		return nil, errors.New("a matriz de lagrange é singular e não pode ser invertida, verifique as restrições")
+	var lu mat.LU
+	lu.Factorize(lagrangeMatrix)
+	var resultVec mat.VecDense
+	if err := lu.SolveVecTo(&resultVec, false, rhsVec); err != nil {
+		return nil, errors.New("a matriz de lagrange é singular e não pode ser resolvida, verifique as restrições")
 	}
 
-	var resultVec mat.VecDense
-	resultVec.MulVec(&invLagrange, rhsVec)
-
 	reconciled := make([]float64, numMeasurements)
+	residuals := make([]float64, numMeasurements)
 	for i := 0; i < numMeasurements; i++ {
 		reconciled[i] = resultVec.AtVec(i)
+		residuals[i] = reconciled[i] - measurements[i]
+	}
+
+	multipliers := make([]float64, numConstraints)
+	for k := 0; k < numConstraints; k++ {
+		multipliers[k] = resultVec.AtVec(numMeasurements + k)
 	}
 
 	// Calcula o valor de Qui-quadrado (h = r^T V^-1 r) para o teste global.
 	contributions := make([]float64, numMeasurements)
 	for i := 0; i < numMeasurements; i++ {
-		residual := (reconciled[i] - measurements[i]) / absDeviations[i]
-		contributions[i] = residual * residual
+		standardized := residuals[i] / absDeviations[i]
+		contributions[i] = standardized * standardized
 	}
 	globalTest := GlobalTest(contributions, numConstraints, 0.05)
 
 	return &ReconcileResult{
-		ReconciledValues: reconciled,
-		ChiSquare:        globalTest.Statistic,
-		DegreesOfFreedom: numConstraints,
-		GlobalTest:       globalTest,
+		ReconciledValues:    reconciled,
+		Residuals:           residuals,
+		LagrangeMultipliers: multipliers,
+		ChiSquare:           globalTest.Statistic,
+		DegreesOfFreedom:    numConstraints,
+		GlobalTest:          globalTest,
 	}, nil
 }
 
 // GlobalTest evaluates h = r^T V^-1 r against a chi-square distribution.
 func GlobalTest(contributions []float64, df int, alpha float64) GlobalTestResult {
-	if alpha <= 0 {
+	if alpha <= 0 || alpha >= 1 {
 		alpha = 0.05
 	}
 
