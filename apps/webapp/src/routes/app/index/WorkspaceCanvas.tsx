@@ -27,6 +27,7 @@ import { GrossErrorPanel } from '../../../components/GrossErrorPanel';
 import type { ReconcileResult, Workspace } from '../../../types';
 import { EdgeModal } from './components/EdgeModal';
 import { FlowNode, nodeTypes } from './components/FlowNode';
+import { edgeTypes } from './components/ProcessEdge';
 import { GhostWire } from './components/GhostWire';
 import { NodeMenu, PaneMenu } from './components/ContextMenus';
 import { WorkspaceSidebar } from './components/WorkspaceSidebar';
@@ -871,6 +872,7 @@ export function WorkspaceCanvas() {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={handleNodesChange}
             onEdgesChange={handleEdgesChange}
             onConnect={onConnect}
