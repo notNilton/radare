@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"radare-datarecon/apps/backend/internal/cache"
 	"radare-datarecon/apps/backend/internal/hub"
 	"radare-datarecon/apps/backend/internal/middleware"
@@ -72,9 +73,15 @@ type ConnectorStatus struct {
 }
 
 // GetConnectivityStatus handles GET /api/connectivity/status.
-// Returns the health of Redis and each configured connector.
+// Returns the health of Redis and each configured external connector.
 func GetConnectivityStatus(w http.ResponseWriter, r *http.Request) error {
-	connectors := []string{"mqtt", "influxdb", "manual"}
+	var connectors []string
+	if os.Getenv("MQTT_BROKER_URL") != "" {
+		connectors = append(connectors, "mqtt")
+	}
+	if os.Getenv("INFLUX_URL") != "" {
+		connectors = append(connectors, "influxdb")
+	}
 	statuses := make([]ConnectorStatus, 0, len(connectors)+1)
 
 	// Redis itself.
@@ -84,7 +91,7 @@ func GetConnectivityStatus(w http.ResponseWriter, r *http.Request) error {
 	}
 	statuses = append(statuses, ConnectorStatus{Name: "redis", Status: redisStatus})
 
-	// Per-connector heartbeats stored in Redis.
+	// Per-connector heartbeats stored in Redis (only for configured connectors).
 	for _, name := range connectors {
 		s := ConnectorStatus{Name: name, Status: "offline"}
 		if t, ok := cache.ConnectorLastSeen(r.Context(), name); ok {

@@ -15,7 +15,6 @@ const CONNECTOR_LABELS: Record<string, string> = {
   redis: 'Redis Cache',
   mqtt: 'MQTT Broker',
   influxdb: 'InfluxDB',
-  manual: 'Ingest Manual',
 };
 
 function StatusDot({ online }: { online: boolean }) {
