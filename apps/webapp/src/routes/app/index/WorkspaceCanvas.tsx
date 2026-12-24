@@ -118,7 +118,7 @@ function CanvasToolsPanel({
             </button>
           </div>
 
-          <p style={label}>Exemplos</p>
+          <p style={label}>Modelos Industriais</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
             {presets.map((preset) => (
               <button key={preset.id} type="button" style={btn} onClick={() => onLoadPreset(preset)}>
