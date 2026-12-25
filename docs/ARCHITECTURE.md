@@ -4,4 +4,6 @@ Industrial data reconciliation platform and statistical validation of mass and e
 
 ## System Architecture
 
+- [Cache, Deploy e Central de Operações (`OperationsHub`)](./CACHE_AND_OPERATIONS_HUB.md)
+
 
